@@ -10,7 +10,7 @@ import {
   normalizeEmail,
   serverStore,
   timingSafeEqualStrings,
-} from './server/store';
+} from './server/store.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -293,7 +293,7 @@ async function startServer(): Promise<void> {
       const bundle = await serverStore.getOrCreateAccountData(email, userId);
       const isOwner = email === getOwnerEmail();
       const token = signSessionToken({
-        sub: userId,
+        sub: bundle.profile.id,
         email,
         isOwner,
         pinVerified: false,
@@ -306,10 +306,22 @@ async function startServer(): Promise<void> {
         isOwner,
         profile: bundle.profile,
       });
-    } catch {
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error('[verify-email error]', msg);
+      let userMsg = 'Erro ao validar acesso no servidor.';
+      if (msg.includes('42P01') || msg.includes('PGRST205') || msg.includes('Could not find the table')) {
+        userMsg = 'Faltam tabelas no Supabase. Cole e execute o SQL completo no SQL Editor.';
+      } else if (msg.includes('42501') || msg.includes('permission denied') || msg.includes('row-level security')) {
+        userMsg = 'Permissão negada no Supabase (RLS/role). Verifique as permissões SQL e use a chave service_role.';
+      } else if (msg.includes('401') || msg.includes('Invalid API key') || msg.includes('JWT')) {
+        userMsg = 'Chave SUPABASE_SERVICE_ROLE_KEY inválida ou incompatível em Settings > Secrets.';
+      } else if (msg.includes('42703') || msg.includes('PGRST204') || msg.includes('column')) {
+        userMsg = 'Coluna ausente na tabela do Supabase. Execute o SQL de atualização no SQL Editor.';
+      }
       res.status(500).json({
         authorized: false,
-        message: 'Erro ao validar acesso no servidor.',
+        message: userMsg,
       });
     }
   });

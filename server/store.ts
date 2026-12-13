@@ -10,7 +10,7 @@ import type {
   SellerDashboardData,
   SupportMessageRecord,
   UserProfile,
-} from '../src/lib/supabase/types';
+} from '../src/lib/supabase/types.ts';
 
 export interface SupabaseEnv {
   url: string;
@@ -19,12 +19,29 @@ export interface SupabaseEnv {
 }
 
 export function getSupabaseEnv(): SupabaseEnv {
-  const url = (process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? '').trim();
-  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim();
+  const rawUrl = (process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? '')
+    .trim()
+    .replace(/^['"]|['"]$/g, '')
+    .trim();
+  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? '')
+    .trim()
+    .replace(/^['"]|['"]$/g, '')
+    .trim();
+
+  let cleanOrigin = rawUrl.replace(/\/+$/, '');
+  if (cleanOrigin) {
+    try {
+      const parsed = new URL(cleanOrigin);
+      cleanOrigin = parsed.origin;
+    } catch {
+      cleanOrigin = cleanOrigin.replace(/\/rest\/v1.*$/i, '').replace(/\/+$/, '');
+    }
+  }
+
   return {
-    url: url.replace(/\/$/, ''),
+    url: cleanOrigin,
     serviceKey,
-    connected: Boolean(url && serviceKey),
+    connected: Boolean(cleanOrigin && serviceKey),
   };
 }
 
@@ -91,8 +108,10 @@ async function sbRequest<T>(
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     apikey: serviceKey,
-    Authorization: `Bearer ${serviceKey}`,
   };
+  if (serviceKey.startsWith('eyJ')) {
+    headers.Authorization = `Bearer ${serviceKey}`;
+  }
   if (options.prefer) {
     headers.Prefer = options.prefer;
   }
@@ -105,7 +124,13 @@ async function sbRequest<T>(
 
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
-    throw new Error(`Supabase REST (${res.status}): ${errText}`);
+    let urlPath = '';
+    try {
+      urlPath = new URL(url).pathname;
+    } catch {
+      urlPath = 'invalid-url';
+    }
+    throw new Error(`Supabase REST (${res.status}) [urlPath=${urlPath}, path=${tablePath}]: ${errText}`);
   }
 
   if (res.status === 204) {
@@ -334,6 +359,12 @@ export const serverStore = {
 
     let profileRow = profiles[0];
     if (!profileRow) {
+      const byEmail = await sbRequest<typeof profiles>(
+        `user_profiles?email=eq.${encodeURIComponent(email)}&select=*`
+      ).catch(() => []);
+      profileRow = byEmail[0];
+    }
+    if (!profileRow) {
       const createdRows = await sbRequest<typeof profiles>('user_profiles', {
         method: 'POST',
         prefer: 'return=representation,resolution=merge-duplicates',
@@ -347,21 +378,23 @@ export const serverStore = {
       profileRow = createdRows[0];
     }
 
+    const effectiveUserId = profileRow.id;
+
     const [repairsRows, lessonsRows, maintRows, toolboxRows, diagRows] = await Promise.all([
       sbRequest<AccountDataBundle['repairs'][string][]>(
-        `account_repairs?user_id=eq.${encodeURIComponent(userId)}&select=*`
+        `account_repairs?user_id=eq.${encodeURIComponent(effectiveUserId)}&select=*`
       ),
       sbRequest<AccountDataBundle['lessons'][string][]>(
-        `account_lessons?user_id=eq.${encodeURIComponent(userId)}&select=*`
+        `account_lessons?user_id=eq.${encodeURIComponent(effectiveUserId)}&select=*`
       ),
       sbRequest<AccountDataBundle['maintenance'][string][]>(
-        `account_maintenance?user_id=eq.${encodeURIComponent(userId)}&select=*`
+        `account_maintenance?user_id=eq.${encodeURIComponent(effectiveUserId)}&select=*`
       ),
       sbRequest<AccountDataBundle['toolbox'][string][]>(
-        `account_toolbox?user_id=eq.${encodeURIComponent(userId)}&select=*`
+        `account_toolbox?user_id=eq.${encodeURIComponent(effectiveUserId)}&select=*`
       ),
       sbRequest<AccountDiagnosticRecord[]>(
-        `account_diagnostics?user_id=eq.${encodeURIComponent(userId)}&order=created_at.desc&limit=15&select=*`
+        `account_diagnostics?user_id=eq.${encodeURIComponent(effectiveUserId)}&order=created_at.desc&limit=15&select=*`
       ),
     ]);
 

@@ -197,21 +197,15 @@ create policy "Usuário gerencia seus diagnósticos"
   with check (auth.uid()::text = user_id);
 
 -- Permissões de acesso por role (tabelas sensíveis restritas ao service_role do servidor)
+grant usage on schema public to service_role;
+
 revoke all on table public.authorized_emails from anon, authenticated;
 revoke all on table public.seller_settings from anon, authenticated;
 revoke all on table public.support_messages from anon, authenticated;
 revoke all on table public.cakto_webhook_logs from anon, authenticated;
 
-grant all on table public.authorized_emails to service_role;
-grant all on table public.user_profiles to service_role;
-grant all on table public.account_repairs to service_role;
-grant all on table public.account_lessons to service_role;
-grant all on table public.account_maintenance to service_role;
-grant all on table public.account_toolbox to service_role;
-grant all on table public.account_diagnostics to service_role;
-grant all on table public.seller_settings to service_role;
-grant all on table public.support_messages to service_role;
-grant all on table public.cakto_webhook_logs to service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
 
 -- Função auxiliar de validação de e-mail ativo
 create or replace function public.is_email_authorized(check_email text)
