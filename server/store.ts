@@ -29,9 +29,12 @@ export function getSupabaseEnv(): SupabaseEnv {
 }
 
 export function getOwnerEmail(): string {
-  return (process.env.OWNER_EMAIL ?? 'danielalbuquerquedamasceno@gmail.com')
+  const raw = (process.env.OWNER_EMAIL ?? '')
+    .trim()
+    .replace(/^['"]|['"]$/g, '')
     .trim()
     .toLowerCase();
+  return raw || 'danielalbuquerquedamasceno@gmail.com';
 }
 
 export function normalizeEmail(raw: string): string {
@@ -256,12 +259,46 @@ export const serverStore = {
 
   async checkEmailAuthorized(rawEmail: string): Promise<AuthorizedEmailRecord | null> {
     const email = normalizeEmail(rawEmail);
+    const ownerEmail = getOwnerEmail();
+    const isOwner = Boolean(ownerEmail && email === ownerEmail);
     const { connected } = getSupabaseEnv();
 
     if (!connected) {
       const rec = memoryAuthorizedEmails.get(email);
+      if (isOwner) {
+        if (rec && rec.status === 'active') return rec;
+        const ownerRecord: AuthorizedEmailRecord = {
+          id: 'seed-owner',
+          email: ownerEmail,
+          buyer_name: 'Dono do App',
+          cakto_order_id: 'OWNER-ADMIN',
+          source: 'manual',
+          status: 'active',
+          released_at: new Date().toISOString(),
+        };
+        memoryAuthorizedEmails.set(ownerEmail, ownerRecord);
+        return ownerRecord;
+      }
       if (!rec || rec.status !== 'active') return null;
       return rec;
+    }
+
+    if (isOwner) {
+      const rows = await sbRequest<AuthorizedEmailRecord[]>(
+        `authorized_emails?email=eq.${encodeURIComponent(email)}&select=*`
+      ).catch(() => []);
+      if (rows[0] && rows[0].status === 'active') {
+        return rows[0];
+      }
+      return {
+        id: buildUserId(email),
+        email,
+        buyer_name: 'Dono do App',
+        cakto_order_id: 'OWNER-ADMIN',
+        source: 'manual',
+        status: 'active',
+        released_at: new Date().toISOString(),
+      };
     }
 
     const rows = await sbRequest<AuthorizedEmailRecord[]>(
@@ -795,6 +832,9 @@ export const serverStore = {
     nextStatus: 'active' | 'revoked'
   ): Promise<void> {
     const normalized = normalizeEmail(email);
+    if (normalized === getOwnerEmail() && nextStatus === 'revoked') {
+      return;
+    }
     const { connected } = getSupabaseEnv();
     if (!connected) {
       const rec = memoryAuthorizedEmails.get(normalized);
