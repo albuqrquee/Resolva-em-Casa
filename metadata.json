@@ -1,0 +1,6 @@
+{
+  "name": "Resolve em Casa",
+  "description": "Guias práticos de reparos domésticos passo a passo para fazer em casa com segurança.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

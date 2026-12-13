@@ -1,0 +1,35 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --color-navy-950: #08172E;
+  --color-navy-900: #0D2342;
+  --color-navy-800: #16345C;
+  --color-navy-700: #224675;
+  --color-orange-600: #EA580C;
+  --color-orange-500: #F97316;
+  --color-orange-50: #FFF7ED;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: #0D2342;
+    background-color: #F8FAFC;
+  }
+
+  html.dark {
+    color: #F8FAFC;
+    background-color: #08172E;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
